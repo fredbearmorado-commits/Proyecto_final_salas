@@ -62,7 +62,12 @@ async function horarios() {
 async function listar() {
   const turno = ++consultaLista;
   const params = new URLSearchParams({fecha: $("fecha").value});
-  const [reservas, resumen] = await Promise.all([api(`/api/reservas?${params}`), api(`/api/resumen?${params}`)]);
+  const paramsLista = new URLSearchParams(params);
+  if ($("filtro-recurso").value) paramsLista.set("recurso_id", $("filtro-recurso").value);
+  const [reservas, resumen] = await Promise.all([
+    api(`/api/reservas?${paramsLista}`),
+    api(`/api/resumen?${params}`)
+  ]);
   if (turno !== consultaLista) return;
   $("resumen").textContent = `${resumen.fecha}: ${resumen.total} reservas de ${resumen.capacidad} bloques diarios (${resumen.porcentaje} %).`;
   $("por-recurso").replaceChildren();
@@ -72,9 +77,16 @@ async function listar() {
     $("por-recurso").append(li);
   }
   $("reservas").replaceChildren();
+  const sala = $("filtro-recurso").selectedOptions[0].text;
+  const cantidad = reservas.length === 1 ? "1 reserva" : `${reservas.length} reservas`;
+  $("estado-filtro").textContent = $("filtro-recurso").value
+    ? `Mostrando ${cantidad} de ${sala} para ${resumen.fecha}.`
+    : `Mostrando ${cantidad} de todas las salas para ${resumen.fecha}.`;
   if (!reservas.length) {
     const li = document.createElement("li");
-    li.textContent = "No hay reservas para esta fecha.";
+    li.textContent = $("filtro-recurso").value
+      ? "No hay reservas de esta sala para la fecha seleccionada."
+      : "No hay reservas para esta fecha.";
     $("reservas").append(li);
   }
   for (const r of reservas) {
@@ -136,10 +148,14 @@ $("fecha").addEventListener("change", () => {
 });
 $("ver-horarios").addEventListener("click", () => horarios().catch((e) => informar(e.message, true)));
 $("actualizar").addEventListener("click", () => listar().catch((e) => informar(e.message, true)));
+$("filtro-recurso").addEventListener("change", () => listar().catch((e) => informar(e.message, true)));
 
 async function iniciar() {
   const recursos = await api("/api/recursos");
-  for (const r of recursos) $("recurso").add(new Option(`${r.nombre} — ${r.categoria}`, r.id));
+  for (const r of recursos) {
+    $("recurso").add(new Option(`${r.nombre} — ${r.categoria}`, r.id));
+    $("filtro-recurso").add(new Option(r.nombre, r.id));
+  }
   await Promise.all([cargarPersonas(), listar()]);
 }
 iniciar().catch((error) => informar(error.message, true));

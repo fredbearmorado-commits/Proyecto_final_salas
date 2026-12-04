@@ -121,3 +121,24 @@ def test_claves_foraneas_y_tres_tablas(client):
         with pytest.raises(IntegrityError):
             db.session.commit()
         db.session.rollback()
+
+
+def test_filtro_por_sala_no_cambia_el_resumen(client):
+    """El filtro reduce la lista, pero el resumen diario sigue contando todas las salas."""
+    assert client.post("/api/reservas", json=reserva(recurso_id=1)).status_code == 201
+    assert client.post("/api/reservas", json=reserva(persona_id=2, recurso_id=2)).status_code == 201
+
+    todas = client.get("/api/reservas?fecha=2030-04-02").json
+    solo_a = client.get("/api/reservas?fecha=2030-04-02&recurso_id=1").json
+    assert len(todas) == 2
+    assert len(solo_a) == 1
+    assert solo_a[0]["recurso_id"] == 1
+
+    # El resumen se calcula sin recurso_id: debe seguir contando las dos reservas.
+    resumen = client.get("/api/resumen?fecha=2030-04-02").json
+    assert resumen["total"] == 2
+    assert {f["recurso"]: f["reservas"] for f in resumen["por_recurso"]} == {"Recurso A": 1, "Recurso B": 1}
+
+    # Una sala sin reservas devuelve lista vacía, no un error.
+    client.delete(f"/api/reservas/{solo_a[0]['id']}")
+    assert client.get("/api/reservas?fecha=2030-04-02&recurso_id=1").json == []
